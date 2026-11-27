@@ -6,7 +6,7 @@ You can modify, rename, extend, or replace these models to fit your domain data
 and recommendation strategy.
 """
 
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Literal
 from pydantic import BaseModel, Field
 
 
@@ -39,3 +39,28 @@ class RecommendationResponse(BaseModel):
     """
     recommendations: List[RecommendationItem] = Field(default_factory=list, description="List of recommended items")
     summary: str = Field(description="Summary narrative explaining the overall recommendation set")
+
+
+class ClarifyingQuestion(BaseModel):
+    """
+    A targeted question the agent asks when preferences are too ambiguous
+    to produce grounded recommendations.
+    """
+    question: str = Field(description="The clarifying question to show the user")
+    options: List[str] = Field(
+        default_factory=list,
+        description="Short selectable options, if applicable (e.g. genre names). Empty means open-ended.",
+    )
+
+
+class Response(BaseModel):
+    mode: Literal["recommend", "clarify"] = Field(
+        description="Whether this turn produced recommendations or a clarifying question"
+    )
+    content: RecommendationResponse | ClarifyingQuestion = Field(
+        description="RecommendationResponse if there is enough information to recommend a movie. " \
+                    "Otherwise ClarifyingQuestion."
+    )
+
+class UserRequest(BaseModel):
+    message: str = Field(description="Text content of user request")

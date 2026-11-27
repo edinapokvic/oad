@@ -2,3 +2,17 @@
   box-sizing: border-box;
   font-family: Arial, Helvetica, sans-serif;
 }
+
+body { font-family: system-ui, sans-serif; max-width: 600px; margin: 40px auto; }
+#chat { border: 1px solid #ddd; border-radius: 8px; padding: 16px; min-height: 300px; margin-bottom: 12px; }
+.msg { margin: 8px 0; padding: 8px 12px; border-radius: 8px; max-width: 80%; }
+.user { background: #d9eaff; margin-left: auto; text-align: right; }
+.assistant { background: #f0f0f0; }
+.options { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.options button { padding: 6px 12px; border-radius: 16px; border: 1px solid #999; background: white; cursor: pointer; }
+.options button:hover { background: #eee; }
+.rec-card { border: 1px solid #ddd; border-radius: 8px; padding: 10px; margin: 8px 0; }
+.rec-card h4 { margin: 0 0 4px 0; }
+.rec-card .explanation { color: #555; font-size: 0.9em; margin-top: 6px; }
+#input-row { display: flex; gap: 8px; }
+#input-row input { flex: 1; padding: 8px; }

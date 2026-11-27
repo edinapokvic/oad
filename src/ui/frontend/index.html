@@ -1,9 +1,15 @@
 {%include "header.html" %}
 
-  <h1>Hello World!</h1>
+  <header>
+    <h1>Movie Recommender</h1>
+  </header>
 
-  <p>
-    API Test: <button onclick="getMagicNumber()">Display the answer to life, the universe, and everything</button>
-  </p>
+  <main>
+    <div id="chat"></div>
+    <div id="input-row">
+      <input id="userInput" type="text" placeholder="Tell me what you're in the mood for..." />
+      <button id="sendBtn">Send</button>
+    </div>
+  </main>
 
 {%include "footer.html" %}

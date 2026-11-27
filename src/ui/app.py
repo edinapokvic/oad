@@ -5,10 +5,12 @@ from fastapi.templating import Jinja2Templates
 from fastapi.staticfiles import StaticFiles
 
 from src.ui.routers import example
+from src.ui.routers import recommendations
 from src.ui.errors import register_error_handlers
 
 app = FastAPI()
 app.include_router(example.router)
+app.include_router(recommendations.router)
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 FRONTEND_DIR = os.path.join(BASE_DIR, "frontend")
