@@ -1,4 +1,5 @@
 from fastapi import APIRouter
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from src.agents.schemas import UserRequest, Response, ClarifyingQuestion, RecommendationResponse, RecommendationItem
 
@@ -9,9 +10,17 @@ Currently, we only return mock responses
 
 TODO: Change to actual responses
 """
-@router.post("/chat/", response_model=Response)
+@router.post(
+    "/chat/", 
+    response_model=Response
+)
 async def chat(req: UserRequest) -> Response:
-    if "clarify1" in req.message:
+    message = req.message.strip()
+
+    if not message:
+        raise StarletteHTTPException(422)
+
+    if "clarify1" in message:
         return Response(
             mode="clarify",
             content=ClarifyingQuestion(
@@ -20,7 +29,7 @@ async def chat(req: UserRequest) -> Response:
             )
         )
 
-    if "clarify2" in req.message:
+    if "clarify2" in message:
         return Response(
             mode="clarify",
             content=ClarifyingQuestion(
