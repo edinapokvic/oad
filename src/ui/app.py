@@ -4,7 +4,6 @@ from fastapi import FastAPI, Request
 from fastapi.templating import Jinja2Templates
 from fastapi.staticfiles import StaticFiles
 
-from src.ui.routers import example
 from src.ui.routers import recommendations
 from src.ui.errors import register_error_handlers
 from src.ui.cache_handling import init_cache_handling
@@ -12,7 +11,6 @@ from src.ui.cache_handling import init_cache_handling
 from src.utils.config import FRONTEND_DIR, STATIC_DIR
 
 app = FastAPI()
-app.include_router(example.router)
 app.include_router(recommendations.router)
 
 templates = Jinja2Templates(directory=FRONTEND_DIR)
