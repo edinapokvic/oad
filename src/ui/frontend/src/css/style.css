@@ -3,7 +3,7 @@
   font-family: system-ui, sans-serif;
 
   --tu-graz-blue: rgb(36,91,120);
-  --input-border-radius: 9999px;
+  --input-border-radius: 24px;
   --chat-padding: 20px;
 }
 
@@ -160,6 +160,7 @@ input, textarea, button {
   transition: box-shadow 0.1s;
   border-radius: var(--input-border-radius);
   background-color: white;
+  align-items: center;
 }
 
 .chat__input-row:focus-within {
@@ -169,18 +170,21 @@ input, textarea, button {
     0 16px 32px -8px rgba(16, 24, 40, 0.14);
 }
 
-.chat__input-row input { 
+.chat__input-row textarea { 
   flex: 1; 
-  padding: 14px 23px;
+  margin: 14px 23px;
   border: 0 none;
   outline: 0 none;
-  border-radius: var(--input-border-radius) 0 0 var(--input-border-radius);
+  /* border-radius: var(--input-border-radius) 0 0 var(--input-border-radius); */
   background-color: transparent;
+  resize: none;
+  line-height: 1.4;
+  max-height: 160px;
 }
 
 .chat__input-row button {
   margin: 5px;
-  padding: 0 15px;
+  padding: 5px 15px;
   border: 0 none;
   border-radius: var(--input-border-radius);
   font-size: 25px;

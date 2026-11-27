@@ -16,12 +16,26 @@ export default class ChatManager {
 
         this.#sendBtn.addEventListener("click", () => {
             const text = this.#inputEl.value.trim();
-            if (text) this.#sendMessage(text);
+            this.#sendMessage(text);
         });
 
+        
+        this.#inputEl.addEventListener("input", this.#autoResize.bind(this));
+
         this.#inputEl.addEventListener("keydown", (e) => {
-            if (e.key === "Enter") this.#sendBtn.click();
+            if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();   // stop the newline from being inserted
+                sendBtn.click();
+            }
+            // Shift+Enter: default behavior (newline) is allowed through
         });
+    }
+
+    #autoResize() {
+        this.#inputEl.style.height = "auto";           // reset so shrinking works too
+        const maxHeight = 160;
+        this.#inputEl.style.height = Math.min(this.#inputEl.scrollHeight, maxHeight) + "px";
+        this.#inputEl.style.overflowY = this.#inputEl.scrollHeight > maxHeight ? "auto" : "hidden";
     }
 
     #appendMessage(text, who) {
@@ -68,6 +82,7 @@ export default class ChatManager {
 
         const user_message = this.#appendMessage(text, "user");
         this.#inputEl.value = "";
+        this.#autoResize();
         this.#sendBtn.disabled = true;
 
         try {
