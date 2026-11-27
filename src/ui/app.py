@@ -7,23 +7,25 @@ from fastapi.staticfiles import StaticFiles
 from src.ui.routers import example
 from src.ui.routers import recommendations
 from src.ui.errors import register_error_handlers
+from src.ui.cache_handling import init_cache_handling
+
+from src.utils.config import FRONTEND_DIR, STATIC_DIR
 
 app = FastAPI()
 app.include_router(example.router)
 app.include_router(recommendations.router)
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-FRONTEND_DIR = os.path.join(BASE_DIR, "frontend")
 templates = Jinja2Templates(directory=FRONTEND_DIR)
 
 if os.path.exists(FRONTEND_DIR):
-    app.mount("/static", StaticFiles(directory=FRONTEND_DIR + "/src"), name="static")
+    app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
     @app.get("/")
     def serve_frontend(request: Request):
         return templates.TemplateResponse(request, "index.html")
 
     register_error_handlers(app, templates)
+    init_cache_handling(templates)
 
 else:
     @app.get("/")

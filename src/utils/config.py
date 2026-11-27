@@ -20,3 +20,8 @@ LLMDUCKT_API_KEY = os.getenv("LLMDUCKT_API_KEY", os.getenv("OPENAI_API_KEY", "")
 LLMDUCKT_BASE_URL = os.getenv("LLMDUCKT_API_BASE_URL", os.getenv("LLM_BASE_URL", "https://llm.tugraz.at/llmapi/v1"))
 LLM_MODEL_NAME = os.getenv("LLM_MODEL_NAME", os.getenv("LLM_API_MODEL", "azure/gpt-5-mini"))
 EMBEDDING_MODEL_NAME = os.getenv("EMBEDDING_MODEL_NAME", "azure/text-embedding-ada-002")
+
+# Folders for frontend files
+BASE_DIR = os.path.dirname(os.path.abspath(__file__)) + "/../ui/"
+FRONTEND_DIR = os.path.join(BASE_DIR, "frontend")
+STATIC_DIR = FRONTEND_DIR + "/src/"
