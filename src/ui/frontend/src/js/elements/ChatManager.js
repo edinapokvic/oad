@@ -1,7 +1,6 @@
 export default class ChatManager {
     #API_URL = "/api/v1/chat/";
 
-    #chatContainer;
     #chatEl;
     #inputEl;
     #sendBtn;
@@ -9,30 +8,29 @@ export default class ChatManager {
     #has_sent_message = false;
 
     constructor() {
-        this.#chatContainer = document.querySelector(".chat");
         this.#chatEl = document.querySelector(".chat__messages");
         this.#inputEl = document.getElementById("userInput");
         this.#sendBtn = document.getElementById("sendBtn");
 
         this.#sendBtn.addEventListener("click", () => {
             const text = this.#inputEl.value.trim();
-            this.#sendMessage(text);
+            if (text) {
+                this.#sendMessage(text);
+            }
         });
-
         
         this.#inputEl.addEventListener("input", this.#autoResize.bind(this));
 
         this.#inputEl.addEventListener("keydown", (e) => {
             if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault();   // stop the newline from being inserted
+                e.preventDefault();
                 sendBtn.click();
             }
-            // Shift+Enter: default behavior (newline) is allowed through
         });
     }
 
     #autoResize() {
-        this.#inputEl.style.height = "auto";           // reset so shrinking works too
+        this.#inputEl.style.height = "auto";
         const maxHeight = 160;
         this.#inputEl.style.height = Math.min(this.#inputEl.scrollHeight, maxHeight) + "px";
         this.#inputEl.style.overflowY = this.#inputEl.scrollHeight > maxHeight ? "auto" : "hidden";
