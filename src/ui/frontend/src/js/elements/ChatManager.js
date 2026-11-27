@@ -61,7 +61,7 @@ export default class ChatManager {
 
     async #sendMessage(text) {
         if (!this.#has_sent_message) {
-            this.#chatContainer.classList.remove("chat--no-message-sent");
+            document.body.classList.remove("no-message-sent");
             this.#inputEl.placeholder = "Response"
             this.#has_sent_message = true;
         }
@@ -81,7 +81,6 @@ export default class ChatManager {
 
             if (!res.ok) {
                 this.#appendMessage(`Error: ${res.status} ${res.statusText}`, "assistant");
-                this.#alignMessages(user_message);
                 return;
             }
 
@@ -98,11 +97,12 @@ export default class ChatManager {
                 this.#appendRecommendations(data.content);
             }
 
-            this.#alignMessages(user_message);
         } catch (err) {
             this.#appendMessage(`Network error: ${err.message}`, "assistant");
         } finally {
             this.#sendBtn.disabled = false;
+            this.#alignMessages(user_message);
+            this.#focusInput();
         }
     }
 
@@ -111,5 +111,9 @@ export default class ChatManager {
             block: "start", 
             inline: "start"
         });
+    }
+
+    #focusInput() {
+        this.#inputEl.focus();
     }
 }

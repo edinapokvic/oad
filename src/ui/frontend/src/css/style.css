@@ -14,6 +14,31 @@ body {
   margin: 0;
 }
 
+body.no-message-sent {
+  justify-content: center;
+  align-items: center;
+}
+
+body.no-message-sent h1 {
+  font-size: 2.5em;
+}
+
+body.no-message-sent .chat {
+  flex-basis: auto;
+}
+
+body.no-message-sent .chat__messages {
+  display: none;
+}
+
+body.no-message-sent .chat__input-row {
+  position: static;
+  transform: none;
+  margin: calc(var(--chat-padding) * 2) var(--chat-padding);
+}
+
+
+
 h1 {
   margin: 15px 20px;
   font-size: 1.3em;
@@ -38,16 +63,6 @@ input, textarea, button {
   flex-direction: column;
   overflow: scroll;
   flex-basis: 100%;
-}
-
-.chat--no-message-sent .chat__messages {
-  display: none;
-}
-
-.chat--no-message-sent .chat__input-row {
-  top: 50%;
-  bottom: auto;
-  transform: translate(-50%, -50%);
 }
 
 
