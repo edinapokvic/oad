@@ -1,12 +1,16 @@
 export default class ChatManager {
-    API_URL = "/api/v1/chat/";
+    #API_URL = "/api/v1/chat/";
 
+    #chatContainer;
     #chatEl;
     #inputEl;
     #sendBtn;
 
+    #has_sent_message = false;
+
     constructor() {
-        this.#chatEl = document.getElementById("chat");
+        this.#chatContainer = document.querySelector(".chat");
+        this.#chatEl = document.querySelector(".chat__messages");
         this.#inputEl = document.getElementById("userInput");
         this.#sendBtn = document.getElementById("sendBtn");
 
@@ -25,7 +29,6 @@ export default class ChatManager {
         div.className = `msg ${who}`;
         div.textContent = text;
         this.#chatEl.appendChild(div);
-        this.#chatEl.scrollTop = this.#chatEl.scrollHeight;
         return div;
     }
 
@@ -39,7 +42,6 @@ export default class ChatManager {
             wrap.appendChild(btn);
         });
         this.#chatEl.appendChild(wrap);
-        this.#chatEl.scrollTop = this.#chatEl.scrollHeight;
     }
 
     #appendRecommendations(response_content) {
@@ -55,16 +57,21 @@ export default class ChatManager {
             `;
             this.#chatEl.appendChild(card);
         });
-        this.#chatEl.scrollTop = this.#chatEl.scrollHeight;
     }
 
     async #sendMessage(text) {
-        this.#appendMessage(text, "user");
+        if (!this.#has_sent_message) {
+            this.#chatContainer.classList.remove("chat--no-message-sent");
+            this.#inputEl.placeholder = "Response"
+            this.#has_sent_message = true;
+        }
+
+        const user_message = this.#appendMessage(text, "user");
         this.#inputEl.value = "";
         this.#sendBtn.disabled = true;
 
         try {
-            const res = await fetch(this.API_URL, {
+            const res = await fetch(this.#API_URL, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
@@ -74,6 +81,7 @@ export default class ChatManager {
 
             if (!res.ok) {
                 this.#appendMessage(`Error: ${res.status} ${res.statusText}`, "assistant");
+                this.#alignMessages(user_message);
                 return;
             }
 
@@ -89,10 +97,19 @@ export default class ChatManager {
             } else if (data.mode === "recommend") {
                 this.#appendRecommendations(data.content);
             }
+
+            this.#alignMessages(user_message);
         } catch (err) {
             this.#appendMessage(`Network error: ${err.message}`, "assistant");
         } finally {
             this.#sendBtn.disabled = false;
         }
+    }
+
+    #alignMessages(user_message) {
+        user_message.scrollIntoView({
+            block: "start", 
+            inline: "start"
+        });
     }
 }

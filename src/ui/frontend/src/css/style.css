@@ -1,18 +1,207 @@
 * {
   box-sizing: border-box;
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: system-ui, sans-serif;
+
+  --tu-graz-blue: rgb(36,91,120);
+  --input-border-radius: 9999px;
+  --chat-padding: 20px;
 }
 
-body { font-family: system-ui, sans-serif; max-width: 600px; margin: 40px auto; }
-#chat { border: 1px solid #ddd; border-radius: 8px; padding: 16px; min-height: 300px; margin-bottom: 12px; }
-.msg { margin: 8px 0; padding: 8px 12px; border-radius: 8px; max-width: 80%; }
-.user { background: #d9eaff; margin-left: auto; text-align: right; }
-.assistant { background: #f0f0f0; }
-.options { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-.options button { padding: 6px 12px; border-radius: 16px; border: 1px solid #999; background: white; cursor: pointer; }
-.options button:hover { background: #eee; }
-.rec-card { border: 1px solid #ddd; border-radius: 8px; padding: 10px; margin: 8px 0; }
-.rec-card h4 { margin: 0 0 4px 0; }
-.rec-card .explanation { color: #555; font-size: 0.9em; margin-top: 6px; }
-#input-row { display: flex; gap: 8px; }
-#input-row input { flex: 1; padding: 8px; }
+body { 
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  margin: 0;
+}
+
+h1 {
+  margin: 15px 20px;
+  font-size: 1.3em;
+}
+
+input, textarea, button {
+  font-size: inherit;
+  font-family: inherit;
+}
+
+
+
+/* 
+ *
+ *Chat container
+ *
+ */
+
+.chat {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: scroll;
+  flex-basis: 100%;
+}
+
+.chat--no-message-sent .chat__messages {
+  display: none;
+}
+
+.chat--no-message-sent .chat__input-row {
+  top: 50%;
+  bottom: auto;
+  transform: translate(-50%, -50%);
+}
+
+
+
+/* 
+ *
+ * Chat messages
+ *
+ */
+
+.chat__messages {
+  flex-basis: 100%;
+  overflow: auto;
+
+  border-radius: 8px; 
+  padding: var(--chat-padding) var(--chat-padding) 80px;
+  min-height: 300px;
+}
+
+.msg {
+  margin: 8px 0; 
+  padding: 8px 12px; 
+  border-radius: 8px; 
+  max-width: 80%; 
+}
+
+.user { 
+  background: var(--tu-graz-blue);
+  color: white;
+  margin-left: auto; 
+  text-align: right; 
+}
+
+.assistant { 
+  background: #f0f0f0; 
+}
+
+.options { 
+  display: flex; 
+  flex-wrap: wrap; 
+  gap: 8px; 
+  margin-top: 8px; 
+}
+
+.options button { 
+  padding: 6px 12px; 
+  border-radius: 16px; 
+  border: 1px solid #999; 
+  background: white; 
+  cursor: pointer; 
+}
+
+.options button:hover { 
+  background: #eee; 
+}
+
+.rec-card { 
+  border: 1px solid #ddd; 
+  border-radius: 8px; 
+  padding: 10px; 
+  margin: 8px 0; 
+}
+
+.rec-card h4 { 
+  margin: 0 0 4px 0; 
+}
+
+.rec-card .explanation { 
+  color: #555; 
+  font-size: 0.9em; 
+  margin-top: 6px; 
+  margin-bottom: 0;
+}
+
+
+
+
+/* 
+ * 
+ * Chat input 
+ *
+ */
+
+.chat__input-row {
+  position: absolute;
+  left: 50%;
+  bottom: var(--chat-padding);
+  transform: translateX(-50%);
+  width: calc(100% - var(--chat-padding) * 2);
+  display: flex;
+  box-shadow: 
+    0 0 15px rgba(16, 24, 40, 0.2),
+    0 4px 8px -2px rgba(16, 24, 40, 0.08),
+    0 16px 32px -8px rgba(16, 24, 40, 0.14);
+  transition: box-shadow 0.1s;
+  border-radius: var(--input-border-radius);
+  background-color: white;
+}
+
+.chat__input-row:focus-within {
+  box-shadow: 
+    0 0 15px rgba(16, 24, 40, 0.4),
+    0 4px 8px -2px rgba(16, 24, 40, 0.08),
+    0 16px 32px -8px rgba(16, 24, 40, 0.14);
+}
+
+.chat__input-row input { 
+  flex: 1; 
+  padding: 14px 23px;
+  border: 0 none;
+  outline: 0 none;
+  border-radius: var(--input-border-radius) 0 0 var(--input-border-radius);
+  background-color: transparent;
+}
+
+.chat__input-row button {
+  margin: 5px;
+  padding: 0 15px;
+  border: 0 none;
+  border-radius: var(--input-border-radius);
+  font-size: 25px;
+  background-color: var(--tu-graz-blue);
+  color: white;
+  cursor: pointer;
+  transition: background-color 0.1s;
+}
+
+.chat__input-row button:hover {
+  background-color: black;
+}
+
+
+
+/*
+ *
+ * Responsive styles
+ *
+ */
+
+@media screen and (min-width: 768px) { /*BS MD*/
+  .chat {
+    width: 70%;
+    margin: 0 auto;
+  }
+}
+
+@media screen and (min-width: 1200px) { /*BS XL*/
+  .chat {
+    width: 50%;
+  }
+}
+
+@media screen and (min-width: 1400px) { /*BS XXL*/
+  .chat {
+    width: 40%;
+  }
+}

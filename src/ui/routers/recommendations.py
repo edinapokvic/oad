@@ -11,12 +11,21 @@ TODO: Change to actual responses
 """
 @router.post("/chat/", response_model=Response)
 async def chat(req: UserRequest) -> Response:
-    if "clarify" in req.message:
+    if "clarify1" in req.message:
+        return Response(
+            mode="clarify",
+            content=ClarifyingQuestion(
+                question="Which genre do like the most?",
+                options=["Action", "Comedy", "Drama", "Sci-Fi", "Romance", "Horror"]
+            )
+        )
+
+    if "clarify2" in req.message:
         return Response(
             mode="clarify",
             content=ClarifyingQuestion(
                 question="What kind of movies are you in the mood for?",
-                options=["Action", "Comedy", "Drama", "Sci-Fi", "Romance", "Horror"]
+                options=[]
             )
         )
 
