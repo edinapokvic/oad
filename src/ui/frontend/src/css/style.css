@@ -20,7 +20,7 @@ body.no-message-sent {
 }
 
 body.no-message-sent h1 {
-  font-size: 2.5em;
+  font-size: 2em;
 }
 
 body.no-message-sent .chat {
@@ -203,6 +203,9 @@ input, textarea, button {
  */
 
 @media screen and (min-width: 768px) { /*BS MD*/
+  body.no-message-sent h1 {
+    font-size: 2.5em;
+  }
   .chat {
     width: 70%;
     margin: 0 auto;
