@@ -10,10 +10,13 @@ import re
 from typing import Any, Dict, List
 
 from langchain_core.messages import AIMessage, HumanMessage
+from langchain_core.prompts import ChatPromptTemplate
 
+from src.agents.prompts import RECOMMENDATION_SYSTEM_PROMPT
+from src.agents.schemas import RecommendationItem, RecommendationResponse
+from src.agents.services import USE_MOCK, get_llm, search_catalog
 from src.agents.state import AgentState
 from src.guardrails.input_guardrails import validate_input
-
 
 def _last_user_message(state: AgentState) -> str:
     """Returns the text of the most recent user message, or an empty string."""
@@ -105,11 +108,55 @@ def preference_elicitation_node(state: AgentState) -> Dict[str, Any]:
     return {"user_preferences": preferences, "next_step": "retrieve"}
 
 
+def retrieval_node(state: AgentState) -> Dict[str, Any]:
+    """Searches the catalog; genre and exclusion rules are enforced in code, not by the LLM."""
+    preferences = state.get("user_preferences") or {}
+    return {"retrieved_items": search_catalog(preferences)}
+
+
+def _build_evidence(items: List[Dict[str, Any]]) -> str:
+    return "\n".join(
+        f"ID {i['item_id']}: {i['title']} | Genres: {', '.join(i['genres'])}" for i in items
+    )
+
+
+def _mock_recommendations(items: List[Dict[str, Any]], preferences: Dict[str, Any]) -> RecommendationResponse:
+    """Deterministic stand-in for the LLM (spends no prompts)."""
+    wanted = preferences.get("categories", [])
+    recommendations = []
+    for item in items[:3]:
+        matched = [g for g in item["genres"] if g in wanted]
+        recommendations.append(RecommendationItem(
+            item_id=item["item_id"],
+            title=item["title"],
+            description="Genres: " + ", ".join(item["genres"]),
+            explanation=f"Matches your interest in {', '.join(matched)}; "
+                        f"the catalog lists its genres as {', '.join(item['genres'])}.",
+        ))
+    return RecommendationResponse(recommendations=recommendations, summary="[MOCK] Top catalog matches.")
+
+
 def recommendation_node(state: AgentState) -> Dict[str, Any]:
     """
-    Example node stub: Retrieves grounded catalog items via RAG and formats recommendations with explanations.
-
-    NOTE: This is an example node. You can rename, remove, split, or adapt this function.
-    TODO: Implement catalog retrieval and recommendation generation logic.
+    Produces DRAFT recommendations from the retrieved items. Nothing is shown
+    to the user here; the output guardrail validates the draft first.
     """
-    raise NotImplementedError("TODO: Implement recommendation_node (or replace with custom node)")
+    items = (state.get("retrieved_items") or [])[:5]
+    if not items:
+        return {"draft_recommendations": []}  # no evidence: never invent items
+
+    preferences = state.get("user_preferences") or {}
+    if USE_MOCK:
+        response = _mock_recommendations(items, preferences)
+    else:
+        prompt = ChatPromptTemplate.from_messages([
+            ("system", RECOMMENDATION_SYSTEM_PROMPT),
+            ("human", "{request}"),
+        ])
+        chain = prompt | get_llm().with_structured_output(RecommendationResponse)
+        response = chain.invoke({
+            "preferences": preferences,
+            "evidence": _build_evidence(items),
+            "request": _last_user_message(state),
+        })
+    return {"draft_recommendations": [r.model_dump() for r in response.recommendations]}

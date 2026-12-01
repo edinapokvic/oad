@@ -11,7 +11,7 @@ from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, START, StateGraph
 
-from src.agents.nodes import preference_elicitation_node, guardrail_node, recommendation_node
+from src.agents.nodes import preference_elicitation_node, input_guardrail_node, recommendation_node
 from src.agents.state import AgentState
 
 
