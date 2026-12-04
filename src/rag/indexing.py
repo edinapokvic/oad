@@ -5,16 +5,19 @@ Dataset ingestion, Document conversion, and Chroma vector database indexing.
 import csv
 from pathlib import Path
 import re
+from time import sleep
 from typing import Optional
 
 from langchain_chroma import Chroma
 from langchain_core.documents import Document
 from langchain_openai import OpenAIEmbeddings
+from openai import RateLimitError
 from src.utils import config
 
 
 MOVIE_COLLECTION = "movielens"
-INDEX_BATCH_SIZE = 128
+INDEX_BATCH_SIZE = 25
+MAX_RATE_LIMIT_RETRIES = 5
 
 
 def get_embeddings() -> OpenAIEmbeddings:
@@ -27,6 +30,36 @@ def get_embeddings() -> OpenAIEmbeddings:
     if config.LLMDUCKT_BASE_URL:
         kwargs["base_url"] = config.LLMDUCKT_BASE_URL
     return OpenAIEmbeddings(**kwargs)
+
+
+def _index_batch(vectorstore: Chroma, batch: list[Document]) -> None:
+    stored = vectorstore.get(ids=[doc.id for doc in batch], include=["documents"])
+    existing = dict(zip(stored["ids"], stored["documents"]))
+    pending = [doc for doc in batch if existing.get(doc.id) != doc.page_content]
+    if not pending:
+        return
+
+    for attempt in range(MAX_RATE_LIMIT_RETRIES + 1):
+        try:
+            vectorstore.add_documents(pending)
+            return
+        except RateLimitError as error:
+            if attempt == MAX_RATE_LIMIT_RETRIES or error.code == "insufficient_quota":
+                raise
+            headers = error.response.headers
+            seconds = headers.get("retry-after")
+            milliseconds = headers.get("retry-after-ms") or headers.get("x-ms-retry-after-ms")
+            hint = re.search(r"retry after (\d+) seconds?", error.message, re.IGNORECASE)
+            if milliseconds and milliseconds.isdecimal():
+                delay = int(milliseconds) / 1000
+            elif seconds and seconds.isdecimal():
+                delay = int(seconds)
+            elif hint:
+                delay = int(hint.group(1))
+            else:
+                delay = 60 * (2 ** attempt)
+            print(f"Embedding rate limit reached. Retrying in {delay + 1:g}s.", flush=True)
+            sleep(delay + 1)
 
 
 def index_dataset(raw_file_path: Optional[str] = None) -> Chroma:
@@ -58,11 +91,11 @@ def index_dataset(raw_file_path: Optional[str] = None) -> Chroma:
                 metadata=metadata,
             ))
             if len(batch) == INDEX_BATCH_SIZE:
-                vectorstore.add_documents(batch)
+                _index_batch(vectorstore, batch)
                 batch.clear()
 
         if batch:
-            vectorstore.add_documents(batch)
+            _index_batch(vectorstore, batch)
     return vectorstore
 
 
