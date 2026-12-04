@@ -15,7 +15,9 @@ def get_retriever(k: int = 5):
     """
     embeddings = get_embeddings()
     vectorstore = Chroma(
+        collection_name=MOVIE_COLLECTION,
         persist_directory=str(config.VECTOR_STORE_PATH),
         embedding_function=embeddings,
+        create_collection_if_not_exists=False,
     )
     return vectorstore.as_retriever(search_kwargs={"k": k})
