@@ -1,7 +1,7 @@
 from fastapi import Request
 from fastapi.templating import Jinja2Templates
-from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
+import traceback
 
 error_responses = {
     404: {"description": "The page you are trying to open does not exist"},
@@ -32,8 +32,10 @@ def handle_error_frontend(templates: Jinja2Templates, request: Request, status_c
 def register_error_handlers(app, templates: Jinja2Templates):
     @app.exception_handler(StarletteHTTPException)
     async def handle_http_exception(request: Request, error: StarletteHTTPException):
+        print(traceback.format_exc())
         return handle_error_frontend(templates, request, error.status_code)
 
     @app.exception_handler(Exception)
     async def handle_server_error(request: Request, error: Exception):
+        print(traceback.format_exc())
         return handle_error_frontend(templates, request, 500)
