@@ -21,13 +21,17 @@ class UserPreferences(BaseModel):
         default_factory=dict,
         description="Domain-specific attributes (e.g., ingredients, release year, price range, brand)"
     )
+    excluded_categories: List[str] = Field(
+        default_factory=list,
+        description="Categories the user does not want (e.g. Horror)"
+    )
 
 
 class RecommendationItem(BaseModel):
     """
     Example schema: Grounded recommendation item with rationale and transparent explanation.
     """
-    item_id: Optional[str] = Field(default=None, description="Catalog item identifier if available")
+    item_id: str = Field(description="Catalog item identifier; must exist in the item catalog")
     title: str = Field(description="Name or title of recommended item")
     description: Optional[str] = Field(default=None, description="Brief item summary or attributes")
     explanation: str = Field(description="Transparent explanation of why this item matches user preferences")
