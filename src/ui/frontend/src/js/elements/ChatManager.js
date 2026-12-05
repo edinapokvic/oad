@@ -79,9 +79,10 @@ export default class ChatManager {
         }
 
         const user_message = this.#appendMessage(text, "user");
+        this.#sendBtn.disabled = true;
         this.#inputEl.value = "";
         this.#autoResize();
-        this.#sendBtn.disabled = true;
+        this.#toggleWaitingIndicator(true);
 
         try {
             const res = await fetch(this.#API_URL, {
@@ -114,6 +115,7 @@ export default class ChatManager {
             this.#appendMessage(`Network error: ${err.message}`, "assistant");
         } finally {
             this.#sendBtn.disabled = false;
+            this.#toggleWaitingIndicator(false);
             this.#alignMessages(user_message);
             this.#focusInput();
         }
@@ -128,5 +130,9 @@ export default class ChatManager {
 
     #focusInput() {
         this.#inputEl.focus();
+    }
+
+    #toggleWaitingIndicator(set_to) {
+        document.body.classList.toggle("waiting-for-message", set_to);
     }
 }
