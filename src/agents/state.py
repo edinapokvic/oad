@@ -12,11 +12,7 @@ from langgraph.graph.message import add_messages
 
 
 class AgentState(TypedDict):
-    """
-    Represents an example conversational recommender state.
-
-    NOTE: Students can add, rename, or modify fields as needed for their workflow.
-    """
     messages: Annotated[Sequence[BaseMessage], add_messages]
     user_preferences: Dict[str, Any]
     retrieved_items: List[Dict[str, Any]]
+    draft_recommendations: List[Dict[str, Any]]  # pre-guardrail draft, not shown to user

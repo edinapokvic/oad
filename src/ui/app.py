@@ -1,16 +1,23 @@
 import os
 import uvicorn
+from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.templating import Jinja2Templates
 from fastapi.staticfiles import StaticFiles
 
+from src.agents.graph import create_agent
 from src.ui.routers import recommendations
 from src.ui.errors import register_error_handlers
 from src.ui.cache_handling import init_cache_handling
 
 from src.utils.config import FRONTEND_DIR, STATIC_DIR
 
-app = FastAPI()
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    app.state.agent = create_agent()
+    yield
+
+app = FastAPI(lifespan=lifespan)
 app.include_router(recommendations.router)
 
 templates = Jinja2Templates(directory=FRONTEND_DIR)

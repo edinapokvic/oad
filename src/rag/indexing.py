@@ -13,6 +13,10 @@ from langchain_core.documents import Document
 from langchain_openai import OpenAIEmbeddings
 from openai import RateLimitError
 from src.utils import config
+from functools import lru_cache
+
+from langchain_huggingface import HuggingFaceEmbeddings
+
 
 MOVIE_COLLECTION = "movielens"
 INDEX_BATCH_SIZE = 128
@@ -22,6 +26,11 @@ def get_embeddings() -> OpenAIEmbeddings:
     """
     Initializes and returns the OpenAI / LLMDuckt embedding model.
     """
+
+    # this is just temporary to avoid using LLMDUCKT. TODO: remove
+    embeddings = HuggingFaceEmbeddings(model_name="sentence-transformers/all-MiniLM-L6-v2")
+    return embeddings
+
     kwargs = {"model": config.EMBEDDING_MODEL_NAME}
     if config.LLMDUCKT_API_KEY:
         kwargs["api_key"] = config.LLMDUCKT_API_KEY
@@ -29,6 +38,17 @@ def get_embeddings() -> OpenAIEmbeddings:
         kwargs["base_url"] = config.LLMDUCKT_BASE_URL
     return OpenAIEmbeddings(**kwargs)
 
+@lru_cache(maxsize=1)
+def get_vectordb() -> Chroma:
+    """
+    Loads the already-persisted Chroma collection. Does NOT re-index —
+    index_dataset() must have been run beforehand to populate PERSIST_DIR.
+    """
+    return Chroma(
+        collection_name=MOVIE_COLLECTION,
+        persist_directory=str(config.VECTOR_STORE_PATH),
+        embedding_function=get_embeddings(),
+    )
 
 def _index_batch(vectorstore: Chroma, batch: list[Document]) -> None:
     stored = vectorstore.get(ids=[doc.id for doc in batch], include=["documents"])

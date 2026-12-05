@@ -85,7 +85,7 @@ export default class ChatManager {
         this.#toggleWaitingIndicator(true);
 
         try {
-            const res = await fetch(this.#API_URL, {
+            const res = await fetch(`/api/v1/chat/${encodeURIComponent("user-123-session-1")}`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
