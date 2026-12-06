@@ -7,6 +7,8 @@ from pathlib import Path
 import re
 from time import sleep
 from typing import Optional
+import chromadb
+
 
 from langchain_chroma import Chroma
 from langchain_core.documents import Document
@@ -90,6 +92,9 @@ def index_dataset(raw_file_path: Optional[str] = None) -> Chroma:
     # 1. Load domain data (e.g., MovieLens, Recipes, or Amazon Reviews) and optional additional data.
     # 2. Convert records into LangChain Document objects with page_content and metadata
     # 3. Create and persist Chroma vector store
+
+    client = chromadb.PersistentClient(path=str(config.VECTOR_STORE_PATH))
+    client.delete_collection(MOVIE_COLLECTION)
 
     path = Path(raw_file_path) if raw_file_path else config.RAW_DATA_PATH / "movies.csv"
     with path.open(encoding="utf-8-sig", newline="") as stream:
