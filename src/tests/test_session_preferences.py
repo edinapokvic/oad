@@ -40,3 +40,38 @@ def test_chat_remembers_genre_exclusions_per_session(monkeypatch):
 
         other_session = send("second", "Comedy")["content"]
         assert {item["item_id"] for item in other_session["recommendations"]} == {"1", "2", "3"}
+
+
+def test_chat_remembers_excluded_movie_title_after_new_action_request(monkeypatch):
+    class Catalog:
+        def similarity_search(self, query, k):
+            titles = ["Tracers (2015)", *(f"Action Movie {i}" for i in range(1, 11))]
+            return [
+                Document(page_content=title, metadata={
+                    "movie_id": str(i), "title": title, "genres": "Action",
+                })
+                for i, title in enumerate(titles)
+            ]
+
+    rank_movies = nodes._mock_recommendations
+    monkeypatch.setattr(nodes, "get_vectordb", Catalog)
+    monkeypatch.setattr(nodes, "USE_MOCK", True)
+    monkeypatch.setattr(
+        nodes, "_mock_recommendations",
+        lambda items, preferences: rank_movies(items, preferences, top_n=10),
+    )
+
+    with TestClient(app) as client:
+        def recommend(thread_id, message):
+            response = client.post(f"/api/v1/chat/{thread_id}", json={"message": message})
+            assert response.status_code == 200
+            payload = response.json()
+            assert payload["mode"] == "recommend"
+            items = payload["content"]["recommendations"]
+            assert len(items) == 10
+            return {item["title"] for item in items}
+
+        assert "Tracers (2015)" in recommend("first", "10 action recommendations")
+        assert "Tracers (2015)" not in recommend("first", "without tracers")
+        assert "Tracers (2015)" not in recommend("first", "please give me 10 action")
+        assert "Tracers (2015)" in recommend("second", "10 action recommendations")

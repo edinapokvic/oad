@@ -64,7 +64,9 @@ def input_guardrail_node(state: AgentState) -> Dict[str, Any]:
     the turn before any retrieval or LLM call.
     """
     try:
-        is_valid, message = validate_input(_last_user_message(state))
+        is_valid, message = validate_input(
+            _last_user_message(state), is_movie_followup=bool(_excluded_movie_ids(state))
+        )
     except NotImplementedError:
         # TEMPORARY: remove once validate_input is merged into this branch.
         is_valid, message = True, ""
@@ -81,6 +83,32 @@ EXCLUDED_GENRES_PATTERN = (
     rf"\b{NEGATION}\s+(?:any\s+)?{GENRE_PATTERN}"
     rf"(?:\s*(?:,\s*(?:(?:and|or|nor)\s+)?|\b(?:and|or|nor)\s+){GENRE_PATTERN})*"
 )
+
+
+def _excluded_movie_ids(state: AgentState) -> set[str]:
+    """Resolve a title-only exclusion against recommendations from this chat."""
+    match = re.fullmatch(
+        rf"(?:please\s+)?{NEGATION}\s+(.+?)\s*[.!?]?",
+        _last_user_message(state).strip(),
+        flags=re.IGNORECASE,
+    )
+    if not match:
+        return set()
+
+    requested_title = match.group(1).strip().strip("\"'").casefold()
+    ids = set()
+    for message in state["messages"]:
+        if not isinstance(message, AIMessage):
+            continue
+        response = message.additional_kwargs.get("structured_response", {})
+        if response.get("mode") != "recommend":
+            continue
+        for item in response["content"]["recommendations"]:
+            title = item["title"].casefold()
+            title_without_year = re.sub(r"\s+\(\d{4}\)$", "", title)
+            if requested_title in (title, title_without_year):
+                ids.add(item["item_id"])
+    return ids
 
 
 def extract_preferences(text: str) -> Dict[str, List[str]]:
@@ -121,9 +149,16 @@ def preference_elicitation_node(state: AgentState) -> Dict[str, Any]:
     clarifying question with options and end the turn; otherwise retrieve.
     """
     current = state.get("user_preferences") or {}
-    preferences = merge_preferences(current, extract_preferences(_last_user_message(state)))
+    excluded_movie_ids = _excluded_movie_ids(state)
+    if excluded_movie_ids:
+        preferences = {
+            **current,
+            "excluded_movie_ids": sorted(set(current.get("excluded_movie_ids", [])) | excluded_movie_ids),
+        }
+    else:
+        preferences = merge_preferences(current, extract_preferences(_last_user_message(state)))
 
-    if not preferences["categories"]:
+    if not preferences.get("categories"):
         return {
             "user_preferences": preferences,
             "next_step": "clarify",
@@ -157,6 +192,7 @@ def retrieval_node(state: AgentState) -> Dict[str, Any]:
     preferences = state.get("user_preferences") or {}
     wanted = {g.lower() for g in preferences.get("categories", [])}
     excluded = {g.lower() for g in preferences.get("excluded_categories", [])}
+    excluded_movie_ids = set(preferences.get("excluded_movie_ids", []))
     if not wanted:
         return {"retrieved_items": []}
 
@@ -166,7 +202,12 @@ def retrieval_node(state: AgentState) -> Dict[str, Any]:
     for doc in docs:
         item = _document_to_item(doc)
         genres = {g.lower() for g in item["genres"]}
-        if item["item_id"] and genres & wanted and not genres & excluded:
+        if (
+            item["item_id"]
+            and item["item_id"] not in excluded_movie_ids
+            and genres & wanted
+            and not genres & excluded
+        ):
             items.append(item)
     return {"retrieved_items": items}
 

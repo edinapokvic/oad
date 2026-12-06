@@ -9,7 +9,7 @@ KNOWN_GENRES = [
 ]
 GENRE_PATTERN = r"\b(?:" + "|".join(re.escape(genre.lower()) for genre in KNOWN_GENRES) + r")\b"
 
-def validate_input(user_query: str) -> Tuple[bool, str]:
+def validate_input(user_query: str, *, is_movie_followup: bool = False) -> Tuple[bool, str]:
 
     if not isinstance(user_query, str):
         return (False, "Invalid input.")
@@ -30,7 +30,7 @@ def validate_input(user_query: str) -> Tuple[bool, str]:
     if query_lower.strip(" !?.") in greetings:
         return (True, "Input accepted.")
 
-    if not re.search(GENRE_PATTERN, query_lower) and not any(
+    if not is_movie_followup and not re.search(GENRE_PATTERN, query_lower) and not any(
         keyword in query_lower for keyword in MOVIE_KEYWORDS
     ):
         return (False, "This assistant only helps with movies and movie recommendations.")
