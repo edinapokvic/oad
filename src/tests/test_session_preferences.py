@@ -42,10 +42,13 @@ def test_chat_remembers_genre_exclusions_per_session(monkeypatch):
         assert {item["item_id"] for item in other_session["recommendations"]} == {"1", "2", "3"}
 
 
-def test_chat_remembers_excluded_movie_title_after_new_action_request(monkeypatch):
+def test_chat_accumulates_excluded_movie_titles_across_action_requests(monkeypatch):
     class Catalog:
         def similarity_search(self, query, k):
-            titles = ["Tracers (2015)", *(f"Action Movie {i}" for i in range(1, 11))]
+            titles = [
+                "Tracers (2015)", "Heat (1995)", "Fast and Furious (2009)",
+                "Speed (1994)", *(f"Action Movie {i}" for i in range(1, 11)),
+            ]
             return [
                 Document(page_content=title, metadata={
                     "movie_id": str(i), "title": title, "genres": "Action",
@@ -73,5 +76,13 @@ def test_chat_remembers_excluded_movie_title_after_new_action_request(monkeypatc
 
         assert "Tracers (2015)" in recommend("first", "10 action recommendations")
         assert "Tracers (2015)" not in recommend("first", "without tracers")
-        assert "Tracers (2015)" not in recommend("first", "please give me 10 action")
+        excluded = {"Tracers (2015)", "Heat (1995)"}
+        assert excluded.isdisjoint(recommend("first", "without heat"))
+
+        excluded.update({"Fast and Furious (2009)", "Speed (1994)"})
+        assert excluded.isdisjoint(recommend("first", "also exclude Fast and Furious and Speed"))
+        assert excluded.isdisjoint(recommend("first", "please give me 10 action"))
+
+        state = app.state.agent.get_state({"configurable": {"thread_id": "first"}})
+        assert state.values["user_preferences"]["excluded_movie_ids"] == ["0", "1", "2", "3"]
         assert "Tracers (2015)" in recommend("second", "10 action recommendations")

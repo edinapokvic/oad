@@ -65,7 +65,7 @@ def input_guardrail_node(state: AgentState) -> Dict[str, Any]:
     """
     try:
         is_valid, message = validate_input(
-            _last_user_message(state), is_movie_followup=bool(_excluded_movie_ids(state))
+            _last_user_message(state), is_movie_followup=bool(_movie_exclusions(state)[0])
         )
     except NotImplementedError:
         # TEMPORARY: remove once validate_input is merged into this branch.
@@ -85,18 +85,18 @@ EXCLUDED_GENRES_PATTERN = (
 )
 
 
-def _excluded_movie_ids(state: AgentState) -> set[str]:
-    """Resolve a title-only exclusion against recommendations from this chat."""
+def _movie_exclusions(state: AgentState) -> tuple[set[str], set[str]]:
+    """Resolve a list of excluded titles and genres against this chat."""
     match = re.fullmatch(
-        rf"(?:please\s+)?{NEGATION}\s+(.+?)\s*[.!?]?",
+        rf"(?:(?:please|also|and)[,\s]+)*(?:{NEGATION}|remove|skip)\s+"
+        r"(.+?)(?:,?\s+(?:too|as well|please))?\s*[.!?]?",
         _last_user_message(state).strip(),
         flags=re.IGNORECASE,
     )
     if not match:
-        return set()
+        return set(), set()
 
-    requested_title = match.group(1).strip().strip("\"'").casefold()
-    ids = set()
+    ids_by_title: dict[str, set[str]] = {}
     for message in state["messages"]:
         if not isinstance(message, AIMessage):
             continue
@@ -106,9 +106,26 @@ def _excluded_movie_ids(state: AgentState) -> set[str]:
         for item in response["content"]["recommendations"]:
             title = item["title"].casefold()
             title_without_year = re.sub(r"\s+\(\d{4}\)$", "", title)
-            if requested_title in (title, title_without_year):
-                ids.add(item["item_id"])
-    return ids
+            for name in (title, title_without_year):
+                ids_by_title.setdefault(name, set()).add(item["item_id"])
+    if not ids_by_title:
+        return set(), set()
+
+    titles = "|".join(re.escape(title) for title in sorted(ids_by_title, key=len, reverse=True))
+    entry = rf"""(?:["'“‘](?:{titles})["'”’]|{titles}|{GENRE_PATTERN})"""
+    separator = r"\s*(?:,\s*(?:(?:and|or|nor)\s+)?|\b(?:and|or|nor)\s+)"
+    requested = match.group(1).casefold()
+    if not re.fullmatch(rf"{entry}(?:{separator}{entry})*", requested):
+        return set(), set()
+
+    ids, genres = set(), set()
+    for token in re.findall(entry, requested):
+        name = token.strip("\"'“”‘’")
+        if name in ids_by_title:
+            ids.update(ids_by_title[name])
+        else:
+            genres.add(name)
+    return ids, genres
 
 
 def extract_preferences(text: str) -> Dict[str, List[str]]:
@@ -149,12 +166,15 @@ def preference_elicitation_node(state: AgentState) -> Dict[str, Any]:
     clarifying question with options and end the turn; otherwise retrieve.
     """
     current = state.get("user_preferences") or {}
-    excluded_movie_ids = _excluded_movie_ids(state)
+    excluded_movie_ids, excluded_genres = _movie_exclusions(state)
     if excluded_movie_ids:
-        preferences = {
-            **current,
-            "excluded_movie_ids": sorted(set(current.get("excluded_movie_ids", [])) | excluded_movie_ids),
-        }
+        preferences = merge_preferences(current, {
+            "categories": [],
+            "excluded_categories": sorted(excluded_genres),
+        })
+        preferences["excluded_movie_ids"] = sorted(
+            set(current.get("excluded_movie_ids", [])) | excluded_movie_ids
+        )
     else:
         preferences = merge_preferences(current, extract_preferences(_last_user_message(state)))
 
