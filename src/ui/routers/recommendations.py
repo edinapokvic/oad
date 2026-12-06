@@ -12,7 +12,6 @@ async def chat(thread_id: str, req: UserRequest, request: Request):
     config = {"configurable": {"thread_id": thread_id}}
     input_state = {
         "messages": [HumanMessage(content=req.message)],
-        "user_preferences": {},
         "retrieved_items": [],
         "draft_recommendations": [],
     }

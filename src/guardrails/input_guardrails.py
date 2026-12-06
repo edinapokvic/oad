@@ -2,6 +2,12 @@ import re
 from typing import Tuple
 
 MAX_INPUT_LENGTH = 1000
+KNOWN_GENRES = [
+    "Action", "Adventure", "Animation", "Children", "Comedy", "Crime",
+    "Documentary", "Drama", "Fantasy", "Film-Noir", "Horror", "IMAX",
+    "Musical", "Mystery", "Romance", "Sci-Fi", "Thriller", "War", "Western",
+]
+GENRE_PATTERN = r"\b(?:" + "|".join(re.escape(genre.lower()) for genre in KNOWN_GENRES) + r")\b"
 
 def validate_input(user_query: str) -> Tuple[bool, str]:
 
@@ -24,7 +30,9 @@ def validate_input(user_query: str) -> Tuple[bool, str]:
     if query_lower.strip(" !?.") in greetings:
         return (True, "Input accepted.")
 
-    if not any(keyword in query_lower for keyword in MOVIE_KEYWORDS):
+    if not re.search(GENRE_PATTERN, query_lower) and not any(
+        keyword in query_lower for keyword in MOVIE_KEYWORDS
+    ):
         return (False, "This assistant only helps with movies and movie recommendations.")
 
     return (True, "Input accepted.")

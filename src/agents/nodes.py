@@ -21,7 +21,7 @@ from src.agents.schemas import (
 )
 from src.agents.services import USE_MOCK, get_llm
 from src.agents.state import AgentState
-from src.guardrails.input_guardrails import validate_input
+from src.guardrails.input_guardrails import GENRE_PATTERN, validate_input
 from src.guardrails.output_guardrails import validate_output
 from src.rag.indexing import get_vectordb
 
@@ -76,12 +76,11 @@ def input_guardrail_node(state: AgentState) -> Dict[str, Any]:
 
 # ---------- preferences ----------
 
-KNOWN_GENRES = [
-    "Action", "Adventure", "Animation", "Children", "Comedy", "Crime",
-    "Documentary", "Drama", "Fantasy", "Film-Noir", "Horror", "IMAX",
-    "Musical", "Mystery", "Romance", "Sci-Fi", "Thriller", "War", "Western",
-]
 NEGATION = r"(?:no|not|without|except|exclude|avoid|hate)"
+EXCLUDED_GENRES_PATTERN = (
+    rf"\b{NEGATION}\s+(?:any\s+)?{GENRE_PATTERN}"
+    rf"(?:\s*(?:,\s*(?:(?:and|or|nor)\s+)?|\b(?:and|or|nor)\s+){GENRE_PATTERN})*"
+)
 
 
 def extract_preferences(text: str) -> Dict[str, List[str]]:
@@ -90,15 +89,14 @@ def extract_preferences(text: str) -> Dict[str, List[str]]:
     PREFERENCE_ELICITATION_SYSTEM_PROMPT. Genres are stored in lower case.
     """
     lowered = text.lower()
-    wanted, excluded = [], []
-    for genre in KNOWN_GENRES:
-        name = genre.lower()
-        pattern = re.escape(name)
-        if re.search(rf"\b{NEGATION}\s+(?:any\s+)?{pattern}\b", lowered):
-            excluded.append(name)
-        elif re.search(rf"\b{pattern}\b", lowered):
-            wanted.append(name)
-    return {"categories": wanted, "excluded_categories": excluded}
+    excluded = set()
+    for match in re.finditer(EXCLUDED_GENRES_PATTERN, lowered):
+        excluded.update(re.findall(GENRE_PATTERN, match.group()))
+    mentioned = set(re.findall(GENRE_PATTERN, lowered))
+    return {
+        "categories": sorted(mentioned - excluded),
+        "excluded_categories": sorted(excluded),
+    }
 
 
 def merge_preferences(current: Dict[str, Any], extracted: Dict[str, List[str]]) -> Dict[str, Any]:

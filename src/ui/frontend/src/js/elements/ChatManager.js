@@ -1,5 +1,6 @@
 export default class ChatManager {
     #API_URL = "/api/v1/chat/";
+    #threadId = crypto.randomUUID();
 
     #chatEl;
     #inputEl;
@@ -72,6 +73,10 @@ export default class ChatManager {
     }
 
     async #sendMessage(text) {
+        if (this.#sendBtn.disabled) {
+            return;
+        }
+
         if (!this.#has_sent_message) {
             document.body.classList.remove("no-message-sent");
             this.#inputEl.placeholder = "Response"
@@ -85,7 +90,7 @@ export default class ChatManager {
         this.#toggleWaitingIndicator(true);
 
         try {
-            const res = await fetch(`/api/v1/chat/${encodeURIComponent("user-123-session-1")}`, {
+            const res = await fetch(`${this.#API_URL}${encodeURIComponent(this.#threadId)}`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
