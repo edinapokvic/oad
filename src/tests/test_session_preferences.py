@@ -90,3 +90,34 @@ def test_chat_accumulates_excluded_movie_titles_across_action_requests(monkeypat
         state = app.state.agent.get_state({"configurable": {"thread_id": "first"}})
         assert state.values["user_preferences"]["excluded_movie_ids"] == ["0", "1", "2", "3", "4"]
         assert "Tracers (2015)" in recommend("second", "10 action recommendations")
+
+
+def test_chat_remembers_a_disliked_movie_on_a_later_request(monkeypatch):
+    class Catalog:
+        def similarity_search(self, query, k):
+            titles = ["Wild (2014)", "42 (2013)", *(f"Drama Movie {i}" for i in range(1, 6))]
+            return [
+                Document(page_content=title, metadata={
+                    "movie_id": str(i), "title": title, "genres": "Drama",
+                })
+                for i, title in enumerate(titles)
+            ]
+
+    monkeypatch.setattr(nodes, "get_vectordb", Catalog)
+    monkeypatch.setattr(nodes, "USE_MOCK", True)
+
+    with TestClient(app) as client:
+        def titles_for(message):
+            response = client.post("/api/v1/chat/drama", json={"message": message})
+            assert response.status_code == 200
+            payload = response.json()
+            assert payload["mode"] == "recommend"
+            items = payload["content"]["recommendations"]
+            assert len(items) == 5
+            return {item["title"] for item in items}
+
+        assert "Wild (2014)" in titles_for("give me 5 drama")
+        assert "Wild (2014)" not in titles_for("I don't like Wild, please another 5 drama")
+        result = titles_for("but i like 42 (2013), include this one in 5 drama")
+        assert "Wild (2014)" not in result
+        assert "42 (2013)" in result

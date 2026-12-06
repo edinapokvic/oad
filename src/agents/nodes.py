@@ -78,7 +78,7 @@ def input_guardrail_node(state: AgentState) -> Dict[str, Any]:
 
 # ---------- preferences ----------
 
-NEGATION = r"(?:no|not|without|except|exclude|avoid|hate)"
+NEGATION = r"(?:(?:don['’]t|do\s+not)\s+(?:like|want)|dislike|no|not|without|except|exclude|avoid|hate)"
 TITLE_EXCLUSION = rf"\b(?:{NEGATION}|remove|skip|ohne|ausschliessen)\s+(?:also\s+)?"
 EXCLUDED_GENRES_PATTERN = (
     rf"\b{NEGATION}\s+(?:any\s+)?{GENRE_PATTERN}"
