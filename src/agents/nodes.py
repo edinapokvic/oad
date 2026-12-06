@@ -31,7 +31,7 @@ NO_RESULT_QUESTION = (
     "Could you try a different genre or fewer exclusions?"
 )
 CANDIDATES = 40  # fetched from the vector store, then filtered in code
-MAX_RESULTS = 10
+DEFAULT_RESULTS = 10
 
 
 # ---------- helpers ----------
@@ -79,22 +79,16 @@ def input_guardrail_node(state: AgentState) -> Dict[str, Any]:
 # ---------- preferences ----------
 
 NEGATION = r"(?:no|not|without|except|exclude|avoid|hate)"
+TITLE_EXCLUSION = rf"\b(?:{NEGATION}|remove|skip|ohne|ausschliessen)\s+(?:also\s+)?"
 EXCLUDED_GENRES_PATTERN = (
     rf"\b{NEGATION}\s+(?:any\s+)?{GENRE_PATTERN}"
     rf"(?:\s*(?:,\s*(?:(?:and|or|nor)\s+)?|\b(?:and|or|nor)\s+){GENRE_PATTERN})*"
 )
 
 
-def _movie_exclusions(state: AgentState) -> tuple[set[str], set[str]]:
+def _movie_exclusions(state: AgentState) -> tuple[set[str], set[str], str]:
     """Resolve a list of excluded titles and genres against this chat."""
-    match = re.fullmatch(
-        rf"(?:(?:please|also|and)[,\s]+)*(?:{NEGATION}|remove|skip)\s+"
-        r"(.+?)(?:,?\s+(?:too|as well|please))?\s*[.!?]?",
-        _last_user_message(state).strip(),
-        flags=re.IGNORECASE,
-    )
-    if not match:
-        return set(), set()
+    request = _last_user_message(state).strip().casefold()
 
     ids_by_title: dict[str, set[str]] = {}
     for message in state["messages"]:
@@ -109,23 +103,35 @@ def _movie_exclusions(state: AgentState) -> tuple[set[str], set[str]]:
             for name in (title, title_without_year):
                 ids_by_title.setdefault(name, set()).add(item["item_id"])
     if not ids_by_title:
-        return set(), set()
+        return set(), set(), request
 
     titles = "|".join(re.escape(title) for title in sorted(ids_by_title, key=len, reverse=True))
     entry = rf"""(?:["'“‘](?:{titles})["'”’]|{titles}|{GENRE_PATTERN})"""
     separator = r"\s*(?:,\s*(?:(?:and|or|nor)\s+)?|\b(?:and|or|nor)\s+)"
-    requested = match.group(1).casefold()
-    if not re.fullmatch(rf"{entry}(?:{separator}{entry})*", requested):
-        return set(), set()
+    entries = rf"{entry}(?:{separator}(?:{TITLE_EXCLUSION})?{entry})*"
+    match = re.search(
+        rf"{TITLE_EXCLUSION}(?P<titles>{entries})"
+        rf"(?:\s+\({GENRE_PATTERN}\))?(?:,?\s+(?:too|as well|please))?"
+        r"(?=$|[.!?;]|,\s|\s+(?:but|then)\s)",
+        request,
+    )
+    if not match:
+        match = re.search(
+            rf"(?<!\w)(?P<titles>{entries})\s+"
+            r"(?:(?:please|bitte|should be)\s+)?(?:exclude|excluded|ausschliessen)\b",
+            request,
+        )
+    if not match:
+        return set(), set(), request
 
     ids, genres = set(), set()
-    for token in re.findall(entry, requested):
+    for token in re.findall(entry, match.group("titles")):
         name = token.strip("\"'“”‘’")
         if name in ids_by_title:
             ids.update(ids_by_title[name])
         else:
             genres.add(name)
-    return ids, genres
+    return ids, genres, request[:match.start()] + " " + request[match.end():]
 
 
 def extract_preferences(text: str) -> Dict[str, List[str]]:
@@ -166,17 +172,14 @@ def preference_elicitation_node(state: AgentState) -> Dict[str, Any]:
     clarifying question with options and end the turn; otherwise retrieve.
     """
     current = state.get("user_preferences") or {}
-    excluded_movie_ids, excluded_genres = _movie_exclusions(state)
+    excluded_movie_ids, excluded_genres, remaining_request = _movie_exclusions(state)
+    extracted = extract_preferences(remaining_request)
+    extracted["excluded_categories"] = sorted(set(extracted["excluded_categories"]) | excluded_genres)
+    preferences = merge_preferences(current, extracted)
     if excluded_movie_ids:
-        preferences = merge_preferences(current, {
-            "categories": [],
-            "excluded_categories": sorted(excluded_genres),
-        })
         preferences["excluded_movie_ids"] = sorted(
             set(current.get("excluded_movie_ids", [])) | excluded_movie_ids
         )
-    else:
-        preferences = merge_preferences(current, extract_preferences(_last_user_message(state)))
 
     if not preferences.get("categories"):
         return {
@@ -238,7 +241,15 @@ def _build_evidence(items: List[Dict[str, Any]]) -> str:
     return "\n".join(f"ID {i['item_id']}: {i['title']} | Genres: {', '.join(i['genres'])}" for i in items)
 
 
-def _mock_recommendations(items: List[Dict[str, Any]], preferences: Dict[str, Any], top_n: int = 3) -> RecommendationResponse:
+def _requested_count(state: AgentState) -> int:
+    match = re.search(
+        rf"\b([1-9][0-9]?)\s+(?:more\s+)?(?={GENRE_PATTERN}|movies?\b|films?\b|recommendations?\b)",
+        _last_user_message(state).casefold(),
+    )
+    return int(match.group(1)) if match else DEFAULT_RESULTS
+
+
+def _mock_recommendations(items: List[Dict[str, Any]], preferences: Dict[str, Any], top_n: int = DEFAULT_RESULTS) -> RecommendationResponse:
     """Deterministic stand-in for the LLM (spends no prompts). Ranks by genre overlap."""
     wanted = {c.lower() for c in preferences.get("categories", [])}
 
@@ -269,8 +280,9 @@ def recommendation_node(state: AgentState) -> Dict[str, Any]:
         return {"draft_recommendations": []}  # no evidence: never invent items
 
     preferences = state.get("user_preferences") or {}
+    count = min(_requested_count(state), len(items))
     if USE_MOCK:
-        response = _mock_recommendations(items, preferences)
+        response = _mock_recommendations(items, preferences, top_n=count)
     else:
         prompt = ChatPromptTemplate.from_messages([
             ("system", RECOMMENDATION_SYSTEM_PROMPT),
@@ -281,6 +293,7 @@ def recommendation_node(state: AgentState) -> Dict[str, Any]:
             "preferences": preferences,
             "evidence": _build_evidence(items),
             "request": _last_user_message(state),
+            "count": count,
         })
     return {"draft_recommendations": [r.model_dump() for r in response.recommendations]}
 
@@ -316,7 +329,7 @@ def finalize_response_node(state: AgentState) -> Dict[str, Any]:
             description="Genres: " + ", ".join(by_id[d["item_id"]]["genres"]),
             explanation=d.get("explanation", ""),
         )
-        for d in drafts
+        for d in drafts[:_requested_count(state)]
     ]
 
     text = "\n".join(f"{r.title}: {r.explanation}" for r in recommendations)
