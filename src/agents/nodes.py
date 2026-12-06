@@ -170,7 +170,7 @@ def retrieval_node(state: AgentState) -> Dict[str, Any]:
         genres = {g.lower() for g in item["genres"]}
         if item["item_id"] and genres & wanted and not genres & excluded:
             items.append(item)
-    return {"retrieved_items": items[:MAX_RESULTS]}
+    return {"retrieved_items": items}
 
 
 # ---------- recommendation (draft only) ----------
@@ -205,7 +205,7 @@ def recommendation_node(state: AgentState) -> Dict[str, Any]:
     Produces DRAFT recommendations from the retrieved items. Nothing is shown
     to the user here; finalize_response_node validates the draft first.
     """
-    items = (state.get("retrieved_items") or [])[:5]
+    items = state.get("retrieved_items") or []
     if not items:
         return {"draft_recommendations": []}  # no evidence: never invent items
 
