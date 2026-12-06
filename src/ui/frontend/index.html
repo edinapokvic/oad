@@ -1,0 +1,19 @@
+{%include "header.html" %}
+
+  <header>
+    <h1>Movie Recommender</h1>
+  </header>
+
+  <main class="chat">
+    <div class="chat__messages"></div>
+    <div class="chat__waiting-indicator">
+      <div class="chat__waiting-animation"></div>
+      Waiting for an answer...
+    </div>
+    <div class="chat__input-row">
+      <textarea id="userInput" type="text" placeholder="Tell me what you're in the mood for..." autofocus rows="1"></textarea>
+      <button id="sendBtn">&rarr;</button>
+    </div>
+  </main>
+
+{%include "footer.html" %}

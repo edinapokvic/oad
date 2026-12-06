@@ -1,41 +1,273 @@
 """
-Example LangGraph workflow node stubs.
+Agent workflow nodes: input guardrail, preference elicitation, retrieval,
+recommendation drafting and the validated final response.
 
-NOTE: The node functions below (e.g. elicitation, recommendation, guardrails)
-are provided purely as illustrative examples. You are encouraged to extend,
-rename, split, replace, or add new node functions to match their specific
-agentic architecture and workflow design.
+Every node that ends a turn puts a structured Response on its last AIMessage
+(additional_kwargs["structured_response"]); the UI router reads it from there.
 """
+import re
+from typing import Any, Dict, List
 
-from typing import Any, Dict
+from langchain_core.documents import Document
+from langchain_core.messages import AIMessage, HumanMessage
+from langchain_core.prompts import ChatPromptTemplate
+
+from src.agents.prompts import RECOMMENDATION_SYSTEM_PROMPT
+from src.agents.schemas import (
+    ClarifyingQuestion,
+    RecommendationItem,
+    RecommendationResponse,
+    Response,
+)
+from src.agents.services import USE_MOCK, get_llm
 from src.agents.state import AgentState
+from src.guardrails.input_guardrails import validate_input
+from src.guardrails.output_guardrails import validate_output
+from src.rag.indexing import get_vectordb
+
+GENRE_OPTIONS = ["Action", "Comedy", "Drama", "Sci-Fi", "Romance", "Animation"]
+NO_RESULT_QUESTION = (
+    "I couldn't find matching movies in the catalog. "
+    "Could you try a different genre or fewer exclusions?"
+)
+CANDIDATES = 40  # fetched from the vector store, then filtered in code
+MAX_RESULTS = 10
 
 
-def guardrail_node(state: AgentState) -> Dict[str, Any]:
+# ---------- helpers ----------
+
+def _last_user_message(state: AgentState) -> str:
+    """Returns the text of the most recent user message, or an empty string."""
+    for message in reversed(state["messages"]):
+        if isinstance(message, HumanMessage):
+            return str(message.content)
+    return ""
+
+
+def _reply(response: Response) -> AIMessage:
+    """AIMessage carrying the structured payload the UI router expects."""
+    content = response.content
+    text = content.summary if response.mode == "recommend" else content.question
+    return AIMessage(content=text, additional_kwargs={"structured_response": response.model_dump()})
+
+
+def _ask(question: str, options: List[str] | None = None) -> AIMessage:
+    """A turn that waits for new user input (question, rejection, 'no result')."""
+    return _reply(Response(mode="clarify", content=ClarifyingQuestion(question=question, options=options or [])))
+
+
+# ---------- input guardrail ----------
+
+def input_guardrail_node(state: AgentState) -> Dict[str, Any]:
     """
-    Example node stub: Executes input/output guardrail checks on the current conversation state.
-
-    NOTE: This is an example node. You can rename, remove, split, or adapt this function.
-    TODO: Implement guardrail execution and routing logic.
+    Runs the input guardrail on the latest user message. A rejected input ends
+    the turn before any retrieval or LLM call.
     """
-    raise NotImplementedError("TODO: Implement guardrail_node (or replace with custom node)")
+    try:
+        is_valid, message = validate_input(_last_user_message(state))
+    except NotImplementedError:
+        # TEMPORARY: remove once validate_input is merged into this branch.
+        is_valid, message = True, ""
+
+    if is_valid:
+        return {"input_allowed": True}
+    return {"input_allowed": False, "messages": [_ask(message)]}
+
+
+# ---------- preferences ----------
+
+KNOWN_GENRES = [
+    "Action", "Adventure", "Animation", "Children", "Comedy", "Crime",
+    "Documentary", "Drama", "Fantasy", "Film-Noir", "Horror", "IMAX",
+    "Musical", "Mystery", "Romance", "Sci-Fi", "Thriller", "War", "Western",
+]
+NEGATION = r"(?:no|not|without|except|exclude|avoid|hate)"
+
+
+def extract_preferences(text: str) -> Dict[str, List[str]]:
+    """
+    TEMPORARY keyword-based extractor. Replace with an LLM call that uses
+    PREFERENCE_ELICITATION_SYSTEM_PROMPT. Genres are stored in lower case.
+    """
+    lowered = text.lower()
+    wanted, excluded = [], []
+    for genre in KNOWN_GENRES:
+        name = genre.lower()
+        pattern = re.escape(name)
+        if re.search(rf"\b{NEGATION}\s+(?:any\s+)?{pattern}\b", lowered):
+            excluded.append(name)
+        elif re.search(rf"\b{pattern}\b", lowered):
+            wanted.append(name)
+    return {"categories": wanted, "excluded_categories": excluded}
+
+
+def merge_preferences(current: Dict[str, Any], extracted: Dict[str, List[str]]) -> Dict[str, Any]:
+    """Applies the correction rules in code, so the LLM cannot silently drop constraints."""
+    categories = list(current.get("categories", []))
+    excluded = list(current.get("excluded_categories", []))
+
+    if extracted["categories"]:
+        categories = list(extracted["categories"])  # a new genre replaces the old one
+    for genre in extracted["excluded_categories"]:
+        if genre not in excluded:
+            excluded.append(genre)  # exclusions accumulate
+    excluded = [g for g in excluded if g not in extracted["categories"]]  # asking again cancels it
+    categories = [g for g in categories if g not in excluded]
+
+    return {**current, "categories": categories, "excluded_categories": excluded}
 
 
 def preference_elicitation_node(state: AgentState) -> Dict[str, Any]:
     """
-    Example node stub: Analyzes conversation history, elicits missing preferences, or asks clarifying questions.
-
-    NOTE: This is an example node. You can rename, remove, split, or adapt this function.
-    TODO: Implement active preference elicitation logic.
+    Updates structured preferences, then decides: no genre known -> ask ONE
+    clarifying question with options and end the turn; otherwise retrieve.
     """
-    raise NotImplementedError("TODO: Implement elicitation_node (or replace with custom node)")
+    current = state.get("user_preferences") or {}
+    preferences = merge_preferences(current, extract_preferences(_last_user_message(state)))
+
+    if not preferences["categories"]:
+        return {
+            "user_preferences": preferences,
+            "next_step": "clarify",
+            "messages": [_ask("Which genre would you like to watch?", GENRE_OPTIONS)],
+        }
+    return {"user_preferences": preferences, "next_step": "retrieve"}
+
+
+# ---------- retrieval ----------
+
+def _document_to_item(doc) -> Dict[str, Any]:
+    """
+    Document -> item dict. Metadata from the indexing step:
+    movie_id, title, genres as "Action, Comedy", optional year.
+    """
+    metadata = doc.metadata or {}
+    genres = [g.strip() for g in str(metadata.get("genres", "")).split(",") if g.strip()]
+    return {
+        "item_id": str(metadata.get("movie_id", "")),
+        "title": metadata.get("title", ""),
+        "genres": genres,
+        "year": metadata.get("year"),
+    }
+
+
+def retrieval_node(state: AgentState) -> Dict[str, Any]:
+    """
+    Vector search for the wanted genres. The genre and exclusion rules are then
+    enforced in code, not left to the similarity ranking or the LLM.
+    """
+    preferences = state.get("user_preferences") or {}
+    wanted = {g.lower() for g in preferences.get("categories", [])}
+    excluded = {g.lower() for g in preferences.get("excluded_categories", [])}
+    if not wanted:
+        return {"retrieved_items": []}
+
+    docs = get_vectordb().similarity_search("Genres: " + ", ".join(sorted(wanted)), k=CANDIDATES)
+
+    items = []
+    for doc in docs:
+        item = _document_to_item(doc)
+        genres = {g.lower() for g in item["genres"]}
+        if item["item_id"] and genres & wanted and not genres & excluded:
+            items.append(item)
+    return {"retrieved_items": items}
+
+
+# ---------- recommendation (draft only) ----------
+
+def _build_evidence(items: List[Dict[str, Any]]) -> str:
+    return "\n".join(f"ID {i['item_id']}: {i['title']} | Genres: {', '.join(i['genres'])}" for i in items)
+
+
+def _mock_recommendations(items: List[Dict[str, Any]], preferences: Dict[str, Any], top_n: int = 3) -> RecommendationResponse:
+    """Deterministic stand-in for the LLM (spends no prompts). Ranks by genre overlap."""
+    wanted = {c.lower() for c in preferences.get("categories", [])}
+
+    def overlap(item):
+        return [g for g in item["genres"] if g.lower() in wanted]
+
+    ranked = sorted(items, key=lambda i: len(overlap(i)), reverse=True)
+    recommendations = [
+        RecommendationItem(
+            item_id=item["item_id"],
+            title=item["title"],
+            description="Genres: " + ", ".join(item["genres"]),
+            explanation=f"Matches your interest in {', '.join(overlap(item))}; "
+                        f"the catalog lists its genres as {', '.join(item['genres'])}.",
+        )
+        for item in ranked[:top_n]
+    ]
+    return RecommendationResponse(recommendations=recommendations, summary="[MOCK] Top catalog matches.")
 
 
 def recommendation_node(state: AgentState) -> Dict[str, Any]:
     """
-    Example node stub: Retrieves grounded catalog items via RAG and formats recommendations with explanations.
-
-    NOTE: This is an example node. You can rename, remove, split, or adapt this function.
-    TODO: Implement catalog retrieval and recommendation generation logic.
+    Produces DRAFT recommendations from the retrieved items. Nothing is shown
+    to the user here; finalize_response_node validates the draft first.
     """
-    raise NotImplementedError("TODO: Implement recommendation_node (or replace with custom node)")
+    items = state.get("retrieved_items") or []
+    if not items:
+        return {"draft_recommendations": []}  # no evidence: never invent items
+
+    preferences = state.get("user_preferences") or {}
+    if USE_MOCK:
+        response = _mock_recommendations(items, preferences)
+    else:
+        prompt = ChatPromptTemplate.from_messages([
+            ("system", RECOMMENDATION_SYSTEM_PROMPT),
+            ("human", "{request}"),
+        ])
+        chain = prompt | get_llm().with_structured_output(RecommendationResponse)
+        response = chain.invoke({
+            "preferences": preferences,
+            "evidence": _build_evidence(items),
+            "request": _last_user_message(state),
+        })
+    return {"draft_recommendations": [r.model_dump() for r in response.recommendations]}
+
+
+# ---------- output guardrail + final response ----------
+
+def _summary(preferences: Dict[str, Any], count: int) -> str:
+    """Built in code, so it cannot contain invented claims."""
+    text = f"Here are {count} picks from the catalog for your interest in {', '.join(preferences.get('categories', []))}"
+    excluded = ", ".join(preferences.get("excluded_categories", []))
+    return text + (f" (without {excluded})." if excluded else ".")
+
+
+def finalize_response_node(state: AgentState) -> Dict[str, Any]:
+    """
+    Publication boundary. The draft is shown only if every item_id was actually
+    retrieved (no invented or duplicate items) and the output guardrail agrees.
+    Titles and genres in the payload come from the catalog, never from the LLM.
+    """
+    items = state.get("retrieved_items") or []
+    by_id = {item["item_id"]: item for item in items}
+    drafts = state.get("draft_recommendations") or []
+
+    ids = [d.get("item_id") for d in drafts]
+    grounded = bool(drafts) and len(ids) == len(set(ids)) and all(i in by_id for i in ids)
+    if not grounded:
+        return {"draft_recommendations": [], "messages": [_ask(NO_RESULT_QUESTION)]}
+
+    recommendations = [
+        RecommendationItem(
+            item_id=d["item_id"],
+            title=by_id[d["item_id"]]["title"],
+            description="Genres: " + ", ".join(by_id[d["item_id"]]["genres"]),
+            explanation=d.get("explanation", ""),
+        )
+        for d in drafts
+    ]
+
+    text = "\n".join(f"{r.title}: {r.explanation}" for r in recommendations)
+    docs = [Document(page_content=i["title"], metadata={"title": i["title"], "item_id": i["item_id"]}) for i in items]
+    is_valid, _ = validate_output(text, docs)
+    if not is_valid:
+        return {"draft_recommendations": [], "messages": [_ask(NO_RESULT_QUESTION)]}
+
+    summary = _summary(state.get("user_preferences") or {}, len(recommendations))
+    return {"messages": [_reply(Response(
+        mode="recommend",
+        content=RecommendationResponse(recommendations=recommendations, summary=summary),
+    ))]}
