@@ -63,11 +63,14 @@ export default class ChatManager {
         response_content.recommendations.forEach((item) => {
             const card = document.createElement("div");
             card.className = "rec-card";
-            card.innerHTML = `
-            <h4>${item.title}</h4>
-            <p>${item.description ?? ""}</p>
-            <p class="explanation">${item.explanation}</p>
-            `;
+            const title = document.createElement("h4");
+            title.textContent = item.title;
+            const description = document.createElement("p");
+            description.textContent = item.description ?? "";
+            const explanation = document.createElement("p");
+            explanation.className = "explanation";
+            explanation.textContent = item.explanation;
+            card.append(title, description, explanation);
             this.#chatEl.appendChild(card);
         });
     }

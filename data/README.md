@@ -1,13 +1,14 @@
-## MovieLens catalog
+# MovieLens catalog
 
-Download MovieLens from [GroupLens](https://grouplens.org/datasets/movielens/) and
-extract `movies.csv` to `data/raw/movies.csv`. The small dataset works for development.
+Download a [MovieLens release](https://grouplens.org/datasets/movielens/) and
+extract `movies.csv` to `data/raw/movies.csv`. The smaller release is suitable
+for development. The indexer reads the `movieId`, `title`, and `genres` columns.
 
-Configure the embedding endpoint, model, and API key using `.env.example`.
-From the repository root, run `python -m src.rag.indexing` to build the catalog
-in `data/vectorstore/`. Search it with
-`get_retriever().invoke("animated adventure")` from `src.rag.retriever`.
+From the repository root, run `python -m src.rag.indexing`. Chroma stores the
+catalog in `data/vectorstore/`. The local embedding model
+`sentence-transformers/all-MiniLM-L6-v2` may be downloaded on first use.
 
-The index contains one document per movie with a title, genres, MovieLens ID,
-and release year when present. Indexing the same file again updates entries by
-MovieLens ID. The raw CSV and local vector store are ignored by Git.
+Re-running the import updates entries by MovieLens ID and skips unchanged
+movies. Movies absent from a later CSV remain in the existing index. When
+switching datasets, back up the old index and initialize an empty index
+directory. Git ignores the raw data and local vector store.
