@@ -1,8 +1,8 @@
-# Konzeptioneller Entwurf und Klassendiagramme
+# Conceptual Design and Class Diagrams
 
-Die Diagramme zeigen die vorhandenen Typen sowie die konzeptionellen Komponenten um die Funktionsmodule. «module» bezeichnet ein Python-Modul.
+The diagrams show implemented types and conceptual components around the functional modules. The module stereotype denotes a Python module.
 
-## Chat, Ablauf und Datenmodelle
+## Chat, workflow, and data models
 
 ```mermaid
 classDiagram
@@ -53,20 +53,20 @@ class RecommendationItem {
   +description
   +explanation
 }
-ChatManager ..> RecommendationsRouter : POST mit threadId
+ChatManager ..> RecommendationsRouter : POST with threadId
 RecommendationsRouter ..> UserRequest
 RecommendationsRouter ..> Response
 RecommendationsRouter ..> AgentGraph : invoke
 AgentGraph ..> AgentState
-AgentGraph ..> MemorySaver : Checkpoints pro Thread
+AgentGraph ..> MemorySaver : checkpoints per thread
 Response --> ClarifyingQuestion : clarify
 Response --> RecommendationResponse : recommend
 RecommendationResponse "1" *-- "0..*" RecommendationItem
 ```
 
-Der Graph verwendet ein Dictionary für Präferenzen im `AgentState`. Das im Schema-Modul vorhandene Beispielmodell `UserPreferences` wird dabei nicht instanziiert.
+The graph stores preferences in a dictionary in AgentState. It does not instantiate the example UserPreferences schema.
 
-## Katalog und Empfehlung
+## Catalog and recommendation
 
 ```mermaid
 classDiagram
@@ -105,9 +105,9 @@ class OutputGuardrails {
   +validate_output(text, documents)
 }
 AgentNodes ..> InputGuardrails
-AgentNodes ..> Indexing : öffnet den Katalog
-AgentNodes ..> ChatOpenAI : Modellmodus
+AgentNodes ..> Indexing : opens the catalog
+AgentNodes ..> ChatOpenAI : model mode
 AgentNodes ..> OutputGuardrails
 Indexing ..> Chroma
-Chroma ..> HuggingFaceEmbeddings : Index und Suchanfrage
+Chroma ..> HuggingFaceEmbeddings : index and query
 ```

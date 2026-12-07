@@ -42,6 +42,6 @@ Run the tests with `python -m pytest`.
 
 ## Project documentation
 
-- [Anforderungsspezifikation](docs/requirements_specification.md)
-- [Konzeptioneller Entwurf und Klassendiagramme](docs/class_diagrams.md)
-- [Systembeschreibung und Designmuster](docs/system_description.md)
+- [Requirements specification](docs/requirements_specification.md)
+- [Conceptual design and class diagrams](docs/class_diagrams.md)
+- [System description and design patterns](docs/system_description.md)

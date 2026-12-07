@@ -1,26 +1,26 @@
-# Systembeschreibung und Designmuster
+# System Description and Design Patterns
 
-## Architektur und Ablauf
+## Architecture and request flow
 
-Der MovieLens-Recommender besteht aus einem Browser-Chat, einem FastAPI-Endpunkt, einem LangGraph-Workflow und einem persistenten Chroma-Katalog. Der Browser erzeugt eine ID pro geöffneter Chat-Instanz. FastAPI startet den Graph beim Anwendungsstart einmal und übergibt die ID bei jedem Zug als `thread_id` an LangGraph.
+The recommender combines a browser chat, a FastAPI endpoint, a LangGraph workflow, and a persistent Chroma catalog. The browser generates an ID for each chat instance. FastAPI creates the compiled graph once at application startup and passes the ID to LangGraph as the thread_id on every request.
 
-Der Graph prüft die Nutzereingabe und aktualisiert Genrepräferenzen sowie gespeicherte Filmausschlüsse. Wenn ein Genre fehlt, gibt er eine Rückfrage mit Auswahloptionen zurück. Andernfalls sucht er im Katalog und filtert die Treffer nach gewünschten Genres, ausgeschlossenen Genres und ausgeschlossenen IDs. Der Modellmodus erzeugt daraus einen strukturierten Entwurf. Der Mock-Modus erstellt den Entwurf deterministisch. Der Abschlussknoten prüft die IDs gegen die Treffer und übernimmt Titel und Genres aus dem Katalog. Die Oberfläche zeigt den freigegebenen Text in Filmkarten an.
+The graph checks the latest message and updates genre preferences and film exclusions. If the genre is unknown, it asks a follow-up question with selectable options. Otherwise, it searches the catalog and filters results by preferred genres, excluded genres, and excluded MovieLens IDs. Model mode creates a structured draft from the filtered results. Mock mode ranks the same results deterministically. The final node validates IDs and uses catalog titles and genres in the published cards.
 
-## RAG-Aufbereitung
+## Retrieval and data preparation
 
-Der Import liest die MovieLens-Spalten `movieId`, `title` und `genres`. Jede kompakte Filmzeile bildet ein semantisches Dokument. Ein vorhandenes Erscheinungsjahr wird als Metadatum aus dem Titel übernommen. `sentence-transformers/all-MiniLM-L6-v2` erzeugt lokale Embeddings. Chroma speichert die Vektoren und Metadaten unter `data/vectorstore/`. Ein erneuter Import derselben CSV verwendet die gespeicherten IDs und überspringt unveränderte Dokumente. Bei einem Wechsel auf einen anderen Datensatz kann für einen separaten Index ein neues Speicherverzeichnis verwendet werden. Die Suche liefert bis zu 40 Kandidaten vor den regelbasierten Filtern.
+The importer reads movieId, title, and genres from MovieLens. Each movie row is a single searchable document. A release year in the title is also stored as metadata. The local sentence-transformers/all-MiniLM-L6-v2 model embeds the documents and the search queries. Chroma persists vectors and metadata under data/vectorstore/. Reimporting the same CSV skips unchanged films by ID. Use a fresh index when replacing the catalog with a different dataset. The search retrieves up to 40 candidates before deterministic filtering.
 
-## Designmuster und Begründung
+## Design patterns
 
-| Muster | Einsatz und Begründung |
+| Pattern | Application and rationale |
 |---|---|
-| Zustandsbasierter Single-Agent-Workflow | Ein Graph koordiniert Prüfen, Nachfragen, Suchen und Antworten. Bedingte Übergänge beenden einen Zug früh, wenn eine Rückfrage genügt oder eine Eingabe abgelehnt wird. |
-| Retrieval-Augmented Generation | Die Suche liefert dem Chatmodell konkrete Film-IDs und Genres als Evidenz. Dadurch kann die Anwendung jeden empfohlenen Eintrag gegen den Katalog prüfen. |
-| Checkpointing | LangGraph speichert Nachrichten und strukturierte Präferenzen pro Thread. Das ist für temporäre Chat-Sitzungen ausreichend und benötigt keine Profildatenbank. |
-| Strukturierter Entwurf mit Validierung | Die Ausgabe des Modells wird als Pydantic-Schema verarbeitet. Die abschließende Prüfung begrenzt die Veröffentlichung auf abgerufene Filme und erzeugt das gemeinsame Antwortformat für API und UI. |
+| Stateful single-agent workflow | A graph coordinates validation, clarification, search, and response generation. Conditional routing ends a turn early when input is rejected or clarification is sufficient. |
+| Retrieval-augmented generation | The catalog supplies film IDs and genres as evidence. This allows the final node to check every recommended ID against the filtered results. |
+| Checkpointing | LangGraph retains message history and structured preferences per thread. In-memory checkpoints meet the active-session requirement without a profile database. |
+| Structured draft and validation | A Pydantic schema gives model output a defined shape. The final node checks the returned IDs before sending the same response contract to the API and browser. |
 
-## Grenzen und Überprüfung
+## Limitations and verification
 
-Die regelbasierte Erkennung deckt bekannte Genres und explizite Ausschlüsse ab. Die Prüfung verifiziert Katalog-IDs, Titel und angezeigte Genres. Die inhaltliche Richtigkeit jeder freien Modellbegründung ist nicht separat verifiziert. `MemorySaver` hält den Zustand im Prozess, daher startet ein Serverneustart mit leeren Sitzungen.
+Rules recognize known genres and explicit exclusions. The final node verifies IDs and reuses catalog titles and genres. Individual factual claims in free-form model explanations are not independently verified. MemorySaver keeps state in the server process, so restarting the process starts new sessions.
 
-Die Tests decken den ersten Import mit einem temporären Chroma-Index und Test-Embeddings sowie mehrere Chat-Züge mit Testkatalog und simulierten Empfehlungen ab. Für die Demo ist ein Durchlauf mit dem gewählten MovieLens-Datensatz, lokalem Embedding-Modell und echtem Chatmodell vorgesehen.
+Automated tests cover importing into an empty Chroma index with test embeddings and multi-turn chat behavior with simulated recommendations. A full demonstration uses the selected MovieLens dataset, the local embedding model, and a configured chat model.
