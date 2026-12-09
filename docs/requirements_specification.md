@@ -14,6 +14,6 @@ A guest uses a browser chat to discover films. The system asks for a genre when 
 | F6 | Validate input and output | Empty input and recognized off-topic or manipulative requests stop before retrieval. Drafts with unknown or duplicate IDs are rejected. Recommendation text is rendered as plain text. |
 | F7 | Support chat interaction | The user can send messages, select clarification options, and view film cards. Subsequent messages in the same chat use the same session ID. |
 | T1 | Use the required agent stack | LangGraph runs the workflow and stores checkpoints through MemorySaver per thread_id. LangChain integrates vector search and structured model output. |
-| T2 | Support testing without chat-model calls | Mock mode produces recommendations from catalog results without invoking a chat model. Model mode uses the configured OpenAI-compatible endpoint. |
+| T2 | Support a mode without chat-model calls | Mock mode produces recommendations from catalog results without invoking a chat model. Model mode uses the configured OpenAI-compatible endpoint. |
 
 Genre and exclusion parsing primarily supports English phrasing. Mood, complex free-text preferences, and explicit requests to include titles are not modeled as general structured preferences. The team should record the selected MovieLens release and the results of a full catalog run before submission.

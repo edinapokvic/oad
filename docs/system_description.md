@@ -19,8 +19,8 @@ The importer reads movieId, title, and genres from MovieLens. Each movie row is 
 | Checkpointing | LangGraph retains message history and structured preferences per thread. In-memory checkpoints meet the active-session requirement without a profile database. |
 | Structured draft and validation | A Pydantic schema gives model output a defined shape. The final node checks the returned IDs before sending the same response contract to the API and browser. |
 
-## Limitations and verification
+## Limitations
 
 Rules recognize known genres and explicit exclusions. The final node verifies IDs and reuses catalog titles and genres. Individual factual claims in free-form model explanations are not independently verified. MemorySaver keeps state in the server process, so restarting the process starts new sessions.
 
-Automated tests cover importing into an empty Chroma index with test embeddings and multi-turn chat behavior with simulated recommendations. A full demonstration uses the selected MovieLens dataset, the local embedding model, and a configured chat model.
+A full demonstration uses the selected MovieLens dataset, the local embedding model, and a configured chat model.
