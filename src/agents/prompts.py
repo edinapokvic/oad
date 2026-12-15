@@ -32,7 +32,7 @@ Catalog evidence:
 Rules:
 - Return {count} recommendations if enough catalog entries fit the request.
 - Copy each item_id exactly as it appears in the evidence.
-- For every recommendation, write an explanation that names (a) which of the
+- For every recommendation, write one short sentence that names (a) which of the
   user's stated preferences it matches and (b) which catalog fields support
   this (for example its genres).
 - Do not claim plot details, awards, ratings, cast or runtime. The evidence

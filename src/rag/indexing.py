@@ -11,6 +11,7 @@ from typing import Optional
 
 from langchain_chroma import Chroma
 from langchain_core.documents import Document
+from langchain_core.embeddings import Embeddings
 from openai import RateLimitError
 from src.utils import config
 from functools import lru_cache
@@ -27,6 +28,20 @@ def get_embeddings() -> HuggingFaceEmbeddings:
     return HuggingFaceEmbeddings(model_name="sentence-transformers/all-MiniLM-L6-v2")
 
 
+class _CachedQueryEmbeddings(Embeddings):
+    """Reuse query vectors without caching catalog results."""
+
+    def __init__(self, embeddings: Embeddings):
+        self._embeddings = embeddings
+        self._embed_query = lru_cache(maxsize=256)(embeddings.embed_query)
+
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        return self._embeddings.embed_documents(texts)
+
+    def embed_query(self, text: str) -> list[float]:
+        return self._embed_query(text).copy()
+
+
 @lru_cache(maxsize=1)
 def get_vectordb() -> Chroma:
     """
@@ -36,7 +51,7 @@ def get_vectordb() -> Chroma:
     return Chroma(
         collection_name=MOVIE_COLLECTION,
         persist_directory=str(config.VECTOR_STORE_PATH),
-        embedding_function=get_embeddings(),
+        embedding_function=_CachedQueryEmbeddings(get_embeddings()),
     )
 
 def _index_batch(vectorstore: Chroma, batch: list[Document]) -> None:

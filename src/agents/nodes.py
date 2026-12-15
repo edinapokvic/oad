@@ -5,6 +5,7 @@ recommendation drafting and the validated final response.
 Every node that ends a turn puts a structured Response on its last AIMessage
 (additional_kwargs["structured_response"]); the UI router reads it from there.
 """
+from functools import lru_cache
 import re
 from typing import Any, Dict, List
 
@@ -270,6 +271,15 @@ def _mock_recommendations(items: List[Dict[str, Any]], preferences: Dict[str, An
     return RecommendationResponse(recommendations=recommendations, summary="[MOCK] Top catalog matches.")
 
 
+@lru_cache(maxsize=1)
+def _recommendation_chain():
+    prompt = ChatPromptTemplate.from_messages([
+        ("system", RECOMMENDATION_SYSTEM_PROMPT),
+        ("human", "{request}"),
+    ])
+    return prompt | get_llm().with_structured_output(RecommendationResponse)
+
+
 def recommendation_node(state: AgentState) -> Dict[str, Any]:
     """
     Produces DRAFT recommendations from the retrieved items. Nothing is shown
@@ -284,12 +294,7 @@ def recommendation_node(state: AgentState) -> Dict[str, Any]:
     if USE_MOCK:
         response = _mock_recommendations(items, preferences, top_n=count)
     else:
-        prompt = ChatPromptTemplate.from_messages([
-            ("system", RECOMMENDATION_SYSTEM_PROMPT),
-            ("human", "{request}"),
-        ])
-        chain = prompt | get_llm().with_structured_output(RecommendationResponse)
-        response = chain.invoke({
+        response = _recommendation_chain().invoke({
             "preferences": preferences,
             "evidence": _build_evidence(items),
             "request": _last_user_message(state),
